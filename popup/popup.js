@@ -72,7 +72,7 @@ async function getActiveTab() {
 async function scrapeProduct(tabId) {
   const [result] = await ext.scripting.executeScript({
     target: { tabId },
-    files: ["content/scraper.js"],
+    files: ["/content/scraper.js"],
   });
   return result && result.result ? result.result : { ok: false };
 }
