@@ -6,11 +6,19 @@
 //
 // Run:  bun run server.ts      (or: npm start)
 // Env:  SERPER_API_KEY=...     free key from https://serper.dev
+//       GEMINI_API_KEY=...     optional, free key from https://aistudio.google.com
+//       GEMINI_MODEL=...       optional, default gemini-2.0-flash
 //       PORT=8787              (optional)
 
 const PORT = Number(process.env.PORT ?? 8787);
 const SERPER_API_KEY = process.env.SERPER_API_KEY ?? "";
 const SERPER_URL = "https://google.serper.dev/shopping";
+
+// Optional AI matcher. When a Gemini key is present, an LLM does the final
+// "is this the exact same product?" judgement that regex can't (variants,
+// bundles, grey-market). Without a key, the rule-based filters still run.
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY ?? "";
+const GEMINI_MODEL = process.env.GEMINI_MODEL ?? "gemini-2.0-flash";
 
 interface ShoppingItem {
   title?: string;
@@ -93,6 +101,68 @@ function isTrusted(source: string): boolean {
   return TRUSTED.some((t) => n.includes(t));
 }
 
+// Collapse marketplace sellers into their parent store, so "eBay - seller_a"
+// and "eBay - seller_b" become one "eBay" row instead of flooding the list.
+const PARENTS: [string, string][] = [
+  ["amazon", "Amazon"], ["walmart", "Walmart"], ["best buy", "Best Buy"],
+  ["bestbuy", "Best Buy"], ["ebay", "eBay"], ["target", "Target"],
+  ["costco", "Costco"], ["home depot", "Home Depot"], ["newegg", "Newegg"],
+  ["b&h", "B&H"], ["bhphoto", "B&H"], ["nordstrom", "Nordstrom"],
+  ["ikea", "IKEA"], ["staples", "Staples"], ["kohl", "Kohl's"],
+  ["macy", "Macy's"], ["walgreens", "Walgreens"], ["adorama", "Adorama"],
+];
+
+function parentRetailer(source: string): string {
+  const n = (source || "").toLowerCase();
+  for (const [k, v] of PARENTS) if (n.includes(k)) return v;
+  return source;
+}
+
+// Optional LLM precision pass. Given the target title and the candidate
+// listing titles, Gemini returns the indices that are the SAME product
+// (same model + variant, new, no accessories/bundles). Returns null on any
+// failure so the caller falls back to the rule-based results.
+async function llmKeepIndices(
+  target: string,
+  titles: string[]
+): Promise<number[] | null> {
+  if (!GEMINI_API_KEY || titles.length === 0) return null;
+
+  const list = titles.map((t, i) => `${i}: ${t}`).join("\n");
+  const prompt =
+    `Target product: "${target}"\n\n` +
+    `Candidate listings (index: title):\n${list}\n\n` +
+    `Return the indices that are THE SAME product as the target — same brand, ` +
+    `same model, and same variant. Exclude accessories (cases, ear pads, cables), ` +
+    `bundles, renewed/refurbished, different models (e.g. XM4 vs XM5, Pro vs non-Pro), ` +
+    `and clearly different products. If the target names a specific variant ` +
+    `(storage/size/color), exclude listings that contradict it. ` +
+    `Respond as JSON: {"keep":[indices]}.`;
+
+  try {
+    const r = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0, responseMimeType: "application/json" },
+        }),
+      }
+    );
+    if (!r.ok) return null;
+    const d: any = await r.json();
+    const text = d?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const parsed = JSON.parse(text);
+    const arr = Array.isArray(parsed) ? parsed : parsed?.keep;
+    if (!Array.isArray(arr)) return null;
+    return arr.filter((n: unknown) => Number.isInteger(n)) as number[];
+  } catch {
+    return null;
+  }
+}
+
 interface CompareOpts {
   gtin?: string;
   newOnly?: boolean;
@@ -149,6 +219,16 @@ async function compare(query: string, gl: string, opts: CompareOpts = {}) {
     if (matched.length >= 2) items = matched;
   }
 
+  // Optional AI precision pass: let an LLM keep only true same-product
+  // listings (handles variants/bundles/grey-market the rules miss).
+  let aiMatched = false;
+  const keep = await llmKeepIndices(query, items.map((it) => it.title));
+  if (keep && keep.length) {
+    const set = new Set(keep);
+    items = items.filter((_, i) => set.has(i));
+    aiMatched = true;
+  }
+
   // Drop price outliers: below ~45% of the median is almost always a
   // mismarked listing or scam ($29 for $300 headphones).
   const med = median(items.map((it) => it.priceValue!));
@@ -172,12 +252,14 @@ async function compare(query: string, gl: string, opts: CompareOpts = {}) {
   // Cheapest first.
   items.sort((a, b) => a.priceValue! - b.priceValue!);
 
-  // De-duplicate: one (cheapest) listing per merchant.
+  // De-duplicate by PARENT retailer (collapses marketplace sellers), keeping
+  // the cheapest listing for each. Rename the merchant to the parent too.
   const seen = new Set<string>();
   const deduped = items.filter((it) => {
-    const key = it.source.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
+    const parent = parentRetailer(it.source);
+    if (seen.has(parent)) return false;
+    seen.add(parent);
+    it.source = parent;
     return true;
   });
 
@@ -186,6 +268,7 @@ async function compare(query: string, gl: string, opts: CompareOpts = {}) {
     matchedBy: usingGtin ? "gtin" : "title",
     model: tokens[0] ?? null,
     majorOnlyApplied,
+    aiMatched,
     count: deduped.length,
     items: deduped,
   };
@@ -242,3 +325,8 @@ Bun.serve({
 
 console.log(`Price Scout proxy listening on http://localhost:${PORT}`);
 console.log(SERPER_API_KEY ? "Serper key loaded." : "WARNING: SERPER_API_KEY not set.");
+console.log(
+  GEMINI_API_KEY
+    ? `AI matcher ON (${GEMINI_MODEL}).`
+    : "AI matcher OFF (no GEMINI_API_KEY) — using rule-based matching."
+);
