@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="popup.css" />
+    <title>Price Scout</title>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand">
+        <span class="dot"></span>
+        <span>Price Scout</span>
+      </div>
+      <button id="refresh" class="ghost" title="Re-scan this page">Rescan</button>
+    </header>
+
+    <section id="product" class="product hidden">
+      <div class="product-name" id="product-name"></div>
+      <div class="product-meta">
+        <span id="product-site" class="pill"></span>
+        <span id="product-price" class="here-price"></span>
+      </div>
+    </section>
+
+    <main id="results" class="results">
+      <div id="state" class="state">Open a product page, then click the icon.</div>
+    </main>
+
+    <footer class="foot">
+      <span id="foot-note">Prices via Google Shopping</span>
+      <a id="settings-link" href="#" class="ghost-link">Settings</a>
+    </footer>
+
+    <section id="settings" class="settings hidden">
+      <label for="proxy-url">Proxy URL</label>
+      <input id="proxy-url" type="text" placeholder="http://localhost:8787" />
+      <label for="country">Country</label>
+      <input id="country" type="text" maxlength="2" placeholder="us" />
+      <button id="save-settings" class="primary">Save</button>
+    </section>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

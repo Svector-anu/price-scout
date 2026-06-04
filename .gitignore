@@ -1,0 +1,14 @@
+# Secrets — never commit your API key
+proxy/.env
+.env
+
+# Dependencies
+node_modules/
+bun.lockb
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
