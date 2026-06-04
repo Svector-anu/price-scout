@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="Price Scout">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#11141b"/>
+      <stop offset="1" stop-color="#0c0e13"/>
+    </linearGradient>
+    <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5b8cff"/>
+      <stop offset="1" stop-color="#3ecf8e"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="300" rx="20" fill="url(#bg)"/>
+
+  <!-- faint price tags motif on the right -->
+  <g opacity="0.10" fill="none" stroke="#5b8cff" stroke-width="3">
+    <rect x="930" y="60" width="150" height="90" rx="14" transform="rotate(-12 1005 105)"/>
+    <rect x="1000" y="150" width="150" height="90" rx="14" transform="rotate(8 1075 195)"/>
+    <circle cx="958" cy="92" r="9"/>
+    <circle cx="1028" cy="182" r="9"/>
+  </g>
+
+  <!-- icon: rounded square + magnifier + $ -->
+  <g transform="translate(90 90)">
+    <rect width="120" height="120" rx="28" fill="url(#glow)"/>
+    <circle cx="52" cy="48" r="30" fill="none" stroke="#ffffff" stroke-width="9"/>
+    <line x1="73" y1="69" x2="96" y2="92" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
+    <text x="52" y="64" font-family="DejaVu Sans, Arial, sans-serif" font-size="40" font-weight="700" fill="#1a8f63" text-anchor="middle">$</text>
+  </g>
+
+  <!-- wordmark + tagline -->
+  <text x="250" y="135" font-family="DejaVu Sans, Arial, sans-serif" font-size="76" font-weight="700" fill="#e8eaed">Price Scout</text>
+  <text x="252" y="185" font-family="DejaVu Sans, Arial, sans-serif" font-size="29" font-weight="400" fill="#9aa3b2">See what the item you're viewing costs everywhere else &#8212; instantly.</text>
+
+  <!-- accent underline -->
+  <rect x="252" y="205" width="430" height="5" rx="2.5" fill="url(#glow)"/>
+</svg>
