@@ -16,9 +16,9 @@ A browser extension that reads the product on any store page and shows live pric
 
 <br>
 
-<img src="docs/demo.png" alt="Price Scout popup comparing prices for the same product across Walmart, Best Buy, Target, and Amazon" width="360">
+<img src="docs/demo.png" alt="Price Scout on an Amazon monitor listing ($99) showing the same item cheaper at Walmart ($59.99), Newegg, eBay, and Home Depot" width="820">
 
-<sub><i>Mockup of the popup — swap in a real screenshot/GIF after you run it (see <a href="#screenshots">Screenshots</a>).</i></sub>
+<sub><i>Price Scout on a live Amazon product page — same item, every store, cheapest first.</i></sub>
 
 </div>
 
@@ -35,20 +35,6 @@ A browser extension that reads the product on any store page and shows live pric
 - **Content script** (`content/scraper.js`) extracts the product title and current price from the page DOM. It has tuned selectors for Amazon, Walmart, Best Buy, Target, and eBay, plus a generic Open Graph / schema.org fallback for any other store.
 - **Popup** (`popup/`) sends the product query to a small local proxy and renders the ranked vendor list.
 - **Local proxy** (`proxy/server.ts`) calls Google Shopping (via Serper), normalizes and sorts the prices, and returns clean JSON. **The API key lives only in the proxy's `.env` — never in the browser.**
-
-## Screenshots
-
-The image at the top is a mockup of the popup. Once you've run it on a real product page, replace it with a genuine capture so the page reflects the real thing:
-
-1. Open the popup on a product page with live results showing.
-2. Capture it:
-   - **Still:** macOS `Cmd+Shift+4` then Spacebar to grab just the popup window; Windows use Snipping Tool.
-   - **GIF (nicer):** record a few seconds with [Kap](https://getkap.co) (macOS) or [ScreenToGif](https://www.screentogif.com) (Windows).
-3. Save it as `docs/demo.png` (or `docs/demo.gif` and update the path in the README header).
-4. Commit and push:
-   ```bash
-   git add docs/ README.md && git commit -m "Add real screenshot" && git push
-   ```
 
 ## Setup (about 5 minutes)
 
