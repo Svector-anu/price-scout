@@ -42,11 +42,74 @@ function priceValue(raw?: string): number | null {
   return m ? parseFloat(m[0]) : null;
 }
 
-async function compare(query: string, gl: string) {
+// --- Match-quality helpers --------------------------------------------
+// Google Shopping matches by loose text, so it returns accessories, used
+// units, and mismarked listings alongside the real product. These tighten
+// the results down to "the same item" before we rank by price.
+
+// Lowercase + strip non-alphanumerics, so "WH-1000XM5" == "wh 1000xm5".
+function norm(s: string): string {
+  return (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+// Likely model identifiers from the query: tokens with a digit, len >= 4
+// (e.g. "WH-1000XM5" -> "wh1000xm5"). Longest first = most specific.
+function modelTokens(query: string): string[] {
+  const toks = query
+    .split(/\s+/)
+    .map(norm)
+    .filter((t) => t.length >= 4 && /[0-9]/.test(t));
+  return [...new Set(toks)].sort((a, b) => b.length - a.length);
+}
+
+// Listings that are clearly NOT the product itself.
+const ACCESSORY_RE =
+  /\b(case|cover|skin|pouch|sleeve|cushion|ear ?pads?|earpads?|replacement|protector|stand|holder|hanger|strap|cable|adapter|charger|mount|bracket|for\s+(sony|bose|apple|samsung|jbl|beats))\b/i;
+
+// Listings that are the product but not brand-new.
+const USED_RE = /\b(used|pre[-\s]?owned|refurb(ished)?|renewed|open[-\s]?box|pristine|grade\s[abc])\b/i;
+
+function median(nums: number[]): number {
+  if (!nums.length) return 0;
+  const s = [...nums].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+// Recognized retailers. When "major retailers only" is on, we keep listings
+// whose merchant name contains one of these — dropping no-name resellers.
+// Edit this list to taste.
+const TRUSTED = [
+  "amazon", "walmart", "best buy", "bestbuy", "target", "costco",
+  "home depot", "homedepot", "lowe", "newegg", "b&h", "bhphoto", "b and h",
+  "staples", "micro center", "microcenter", "sam's club", "sams club",
+  "kohl", "macy", "nordstrom", "ikea", "apple", "samsung", "dell",
+  "gamestop", "office depot", "officedepot", "crutchfield", "adorama",
+  "rei", "wayfair", "chewy", "walgreens", "cvs", "ebay",
+];
+
+function isTrusted(source: string): boolean {
+  const n = (source || "").toLowerCase();
+  return TRUSTED.some((t) => n.includes(t));
+}
+
+interface CompareOpts {
+  gtin?: string;
+  newOnly?: boolean;
+  majorOnly?: boolean;
+}
+
+async function compare(query: string, gl: string, opts: CompareOpts = {}) {
+  // A GTIN/UPC is an exact identifier — search by it when we have one, since
+  // it matches the same physical product across every store.
+  const gtin = (opts.gtin || "").replace(/\D/g, "");
+  const usingGtin = gtin.length >= 8;
+  const searchQuery = usingGtin ? gtin : query;
+
   const res = await fetch(SERPER_URL, {
     method: "POST",
     headers: { "X-API-KEY": SERPER_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ q: query, gl, num: 20 }),
+    body: JSON.stringify({ q: searchQuery, gl, num: 20 }),
   });
 
   if (!res.ok) {
@@ -57,7 +120,9 @@ async function compare(query: string, gl: string) {
   const data = (await res.json()) as { shopping?: ShoppingItem[] };
   const raw = Array.isArray(data.shopping) ? data.shopping : [];
 
-  const items = raw
+  const tokens = modelTokens(query);
+
+  let items = raw
     .map((it) => ({
       source: it.source ?? "",
       title: it.title ?? "",
@@ -67,11 +132,45 @@ async function compare(query: string, gl: string) {
       imageUrl: it.imageUrl ?? "",
       rating: it.rating ?? null,
       ratingCount: it.ratingCount ?? null,
+      condition: USED_RE.test(it.title ?? "") ? "used" : "new",
     }))
-    // Keep only listings that have a merchant and a parseable price.
+    // Keep only listings that have a merchant and a parseable price...
     .filter((it) => it.source && it.priceValue !== null)
-    // Cheapest first.
-    .sort((a, b) => (a.priceValue! - b.priceValue!));
+    // ...and drop obvious accessories (cases, ear pads, "for Sony", etc.).
+    .filter((it) => !ACCESSORY_RE.test(it.title));
+
+  // Require the product's model code in the title when we found one. This is
+  // the biggest accuracy win for branded items. Fall back if it's too strict.
+  if (tokens.length) {
+    const matched = items.filter((it) => {
+      const n = norm(it.title);
+      return tokens.some((t) => n.includes(t));
+    });
+    if (matched.length >= 2) items = matched;
+  }
+
+  // Drop price outliers: below ~45% of the median is almost always a
+  // mismarked listing or scam ($29 for $300 headphones).
+  const med = median(items.map((it) => it.priceValue!));
+  if (med > 0) items = items.filter((it) => it.priceValue! >= med * 0.45);
+
+  // Optionally hide used / refurbished listings.
+  if (opts.newOnly) items = items.filter((it) => it.condition === "new");
+
+  // Optionally keep only recognized retailers (drops no-name resellers).
+  // Fall back to all results if the allowlist would empty the list, so the
+  // popup never looks "broken" for niche items the majors don't carry.
+  let majorOnlyApplied = false;
+  if (opts.majorOnly) {
+    const trusted = items.filter((it) => isTrusted(it.source));
+    if (trusted.length) {
+      items = trusted;
+      majorOnlyApplied = true;
+    }
+  }
+
+  // Cheapest first.
+  items.sort((a, b) => a.priceValue! - b.priceValue!);
 
   // De-duplicate: one (cheapest) listing per merchant.
   const seen = new Set<string>();
@@ -82,7 +181,14 @@ async function compare(query: string, gl: string) {
     return true;
   });
 
-  return { query, count: deduped.length, items: deduped };
+  return {
+    query,
+    matchedBy: usingGtin ? "gtin" : "title",
+    model: tokens[0] ?? null,
+    majorOnlyApplied,
+    count: deduped.length,
+    items: deduped,
+  };
 }
 
 Bun.serve({
@@ -101,7 +207,13 @@ Bun.serve({
           500
         );
       }
-      let body: { q?: string; gl?: string };
+      let body: {
+        q?: string;
+        gl?: string;
+        gtin?: string;
+        newOnly?: boolean;
+        majorOnly?: boolean;
+      };
       try {
         body = await req.json();
       } catch {
@@ -112,7 +224,13 @@ Bun.serve({
       if (!q) return json({ error: "Missing 'q'." }, 400);
 
       try {
-        return json(await compare(q, gl));
+        return json(
+          await compare(q, gl, {
+            gtin: body.gtin,
+            newOnly: body.newOnly,
+            majorOnly: body.majorOnly,
+          })
+        );
       } catch (e) {
         return json({ error: String((e as Error).message) }, 502);
       }

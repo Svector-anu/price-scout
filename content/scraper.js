@@ -94,6 +94,56 @@ function extractProduct() {
     price = parsePrice(body);
   }
 
+  // Exact product identifiers give a far better cross-vendor match than a
+  // text title. GTIN/UPC/EAN is universal; ASIN is Amazon-only (kept for
+  // reference, not used for matching since other stores don't share it).
+  const findIdentifiers = () => {
+    let gtin = "";
+    let asin = "";
+
+    // 1. schema.org Product JSON-LD (most reliable when present).
+    const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+    for (const s of scripts) {
+      let data;
+      try {
+        data = JSON.parse(s.textContent || "");
+      } catch {
+        continue;
+      }
+      const nodes = Array.isArray(data) ? data : data["@graph"] || [data];
+      for (const n of nodes) {
+        if (!n || typeof n !== "object") continue;
+        gtin = gtin || n.gtin13 || n.gtin12 || n.gtin14 || n.gtin8 || n.gtin || "";
+        if (gtin) break;
+      }
+      if (gtin) break;
+    }
+
+    // 2. microdata / meta.
+    if (!gtin) {
+      gtin =
+        attr("[itemprop='gtin13']", "content") ||
+        attr("[itemprop='gtin12']", "content") ||
+        attr("[itemprop='gtin']", "content") ||
+        text(document.querySelector("[itemprop='gtin13'],[itemprop='gtin12'],[itemprop='gtin']"));
+    }
+
+    // 3. Amazon ASIN from the URL or the page.
+    const m = location.href.match(/\/(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})/);
+    asin = (m && m[1]) || attr("[data-asin]", "data-asin") || "";
+
+    // 4. UPC/EAN/GTIN printed in a details table (last resort).
+    if (!gtin) {
+      const body = document.body ? document.body.innerText : "";
+      const hit = body.match(/\b(?:UPC|EAN|GTIN)\b[:\s]*([0-9]{12,14})/i);
+      if (hit) gtin = hit[1];
+    }
+
+    return { gtin: String(gtin || "").replace(/\D/g, ""), asin: asin || "" };
+  };
+
+  const ids = findIdentifiers();
+
   title = (title || "").replace(/\s+/g, " ").trim();
   const query = cleanQuery(title);
 
@@ -105,6 +155,8 @@ function extractProduct() {
     title,
     query,
     currentPrice: price || "",
+    gtin: ids.gtin,
+    asin: ids.asin,
     url: location.href,
   };
 }

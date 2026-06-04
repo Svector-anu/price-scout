@@ -9,7 +9,12 @@
 // expose promise-based `chrome.*`. This alias works in all three.
 const ext = globalThis.browser ?? globalThis.chrome;
 
-const DEFAULTS = { proxyUrl: "http://localhost:8787", country: "us" };
+const DEFAULTS = {
+  proxyUrl: "http://localhost:8787",
+  country: "us",
+  newOnly: false,
+  majorOnly: true,
+};
 
 const els = {
   state: document.getElementById("state"),
@@ -23,6 +28,8 @@ const els = {
   settingsLink: document.getElementById("settings-link"),
   proxyUrl: document.getElementById("proxy-url"),
   country: document.getElementById("country"),
+  newOnly: document.getElementById("new-only"),
+  majorOnly: document.getElementById("major-only"),
   saveSettings: document.getElementById("save-settings"),
 };
 
@@ -33,6 +40,8 @@ async function loadSettings() {
   settings = { ...DEFAULTS, ...stored };
   els.proxyUrl.value = settings.proxyUrl;
   els.country.value = settings.country;
+  els.newOnly.checked = !!settings.newOnly;
+  els.majorOnly.checked = !!settings.majorOnly;
 }
 
 function showState(message, isError = false) {
@@ -109,6 +118,13 @@ function renderResults(items, currentValue) {
       merchant.appendChild(tag);
     }
 
+    if (item.condition === "used") {
+      const used = document.createElement("span");
+      used.className = "tag-used";
+      used.textContent = "USED";
+      merchant.appendChild(used);
+    }
+
     const title = document.createElement("div");
     title.className = "row-title";
     title.textContent = item.title || "";
@@ -163,7 +179,13 @@ async function run() {
     const res = await fetch(`${base}/compare`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ q: product.query, gl: settings.country }),
+      body: JSON.stringify({
+        q: product.query,
+        gl: settings.country,
+        gtin: product.gtin || "",
+        newOnly: settings.newOnly,
+        majorOnly: settings.majorOnly,
+      }),
     });
     if (!res.ok) {
       const msg = await res.text();
@@ -190,6 +212,8 @@ els.settingsLink.addEventListener("click", (e) => {
 els.saveSettings.addEventListener("click", async () => {
   settings.proxyUrl = els.proxyUrl.value.trim() || DEFAULTS.proxyUrl;
   settings.country = (els.country.value.trim() || DEFAULTS.country).toLowerCase();
+  settings.newOnly = els.newOnly.checked;
+  settings.majorOnly = els.majorOnly.checked;
   await ext.storage.sync.set(settings);
   els.settings.classList.add("hidden");
   run();
