@@ -5,6 +5,10 @@ proxy/.env
 # Dependencies
 node_modules/
 bun.lockb
+package-lock.json
+
+# Build output
+dist/
 
 # OS / editor cruft
 .DS_Store

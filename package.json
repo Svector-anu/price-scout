@@ -1,0 +1,18 @@
+{
+  "name": "price-scout",
+  "version": "0.1.0",
+  "description": "Cross-browser price comparison extension. Firefox packaging + signing tooling.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "stage:firefox": "node scripts/build-firefox.mjs",
+    "lint:firefox": "npm run stage:firefox && web-ext lint --source-dir dist/firefox",
+    "build:firefox": "npm run stage:firefox && web-ext build --source-dir dist/firefox --artifacts-dir dist/web-ext-artifacts --overwrite-dest",
+    "sign:firefox": "npm run stage:firefox && web-ext sign --source-dir dist/firefox --artifacts-dir dist/web-ext-artifacts --channel=unlisted",
+    "start:firefox": "npm run stage:firefox && web-ext run --source-dir dist/firefox"
+  },
+  "devDependencies": {
+    "web-ext": "^8.3.0"
+  }
+}
