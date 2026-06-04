@@ -1,0 +1,10 @@
+name = "price-scout-proxy"
+main = "worker.ts"
+compatibility_date = "2025-09-01"
+
+# Optional, non-secret default. Override the model here if you want.
+# Real keys are set as secrets, never in this file:
+#   npx wrangler secret put SERPER_API_KEY
+#   npx wrangler secret put GEMINI_API_KEY
+[vars]
+GEMINI_MODEL = "gemini-2.0-flash"
