@@ -4,7 +4,11 @@
   "version": "0.1.0",
   "description": "See real-time prices for the item you're viewing across multiple vendors.",
   "permissions": ["activeTab", "scripting", "storage"],
-  "host_permissions": ["http://localhost:8787/*", "http://127.0.0.1:8787/*"],
+  "host_permissions": [
+    "https://price-scout-proxy.price-scout-anu.workers.dev/*",
+    "http://localhost:8787/*",
+    "http://127.0.0.1:8787/*"
+  ],
   "action": {
     "default_title": "Price Scout",
     "default_popup": "popup/popup.html",

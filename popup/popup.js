@@ -10,7 +10,7 @@
 const ext = globalThis.browser ?? globalThis.chrome;
 
 const DEFAULTS = {
-  proxyUrl: "http://localhost:8787",
+  proxyUrl: "https://price-scout-proxy.price-scout-anu.workers.dev",
   country: "us",
   newOnly: false,
   majorOnly: true,
@@ -194,7 +194,7 @@ async function run() {
     data = await res.json();
   } catch (e) {
     showState(
-      `Couldn't reach the price proxy at ${base}. Is it running? (npm start)`,
+      `Couldn't reach the price service at ${base}. Check your connection, or set a different Proxy URL in Settings.`,
       true
     );
     return;
