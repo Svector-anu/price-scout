@@ -42,4 +42,4 @@ Only the product query is sent. No personal information, account data, browsing 
 
 ## Contact
 
-Questions: svector.anu@gmail.com — source code at https://github.com/Svector-anu/price-scout
+Questions: anu@svector.xyz — source code at https://github.com/Svector-anu/price-scout
